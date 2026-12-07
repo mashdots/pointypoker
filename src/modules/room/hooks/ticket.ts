@@ -27,6 +27,15 @@ export enum TICKET_ACTIONS {
   REPORT_PII,
 }
 
+/**
+ * Values to write onto the current ticket as it moves to `completedTickets`,
+ * e.g. the result of writing points back to Jira just before moving on.
+ */
+export type CompletedTicketUpdates = {
+  suggestedPoints?: number;
+  wasPointed?: boolean;
+};
+
 const useTickets = () => {
   const { user } = useAuth();
   const {
@@ -120,12 +129,14 @@ const useTickets = () => {
     preDefinedTicket: Partial<Ticket | JiraTicket | PossibleQueuedTicket>,
     isFromQueue = false,
     keepCurrentInQueue = false,
+    completedTicketUpdates?: CompletedTicketUpdates,
   ) => {
     handleCreateTicket(
       preDefinedTicket.name,
       preDefinedTicket,
       isFromQueue,
       keepCurrentInQueue,
+      completedTicketUpdates,
     );
   };
 
@@ -142,6 +153,7 @@ const useTickets = () => {
     preDefinedTicket?: Partial<Ticket | JiraTicket | PossibleQueuedTicket>,
     fromQueue = false,
     keepCurrentInQueue = false,
+    completedTicketUpdates?: CompletedTicketUpdates,
   ) => {
     if (roomName && user) {
       const updateObj: RoomUpdateObject = {};
@@ -160,6 +172,7 @@ const useTickets = () => {
 
       if (currentTicket) {
         const completedTicket = cloneDeep(currentTicket);
+        Object.assign(completedTicket, completedTicketUpdates);
 
         if (shouldShowVotes) {
         // If any users did not vote, increment their consecutive misses
@@ -203,9 +216,14 @@ const useTickets = () => {
     shouldShowVotes,
   ]);
 
-  const handleGoToNextTicket = useCallback(() => {
+  const handleGoToNextTicket = useCallback((completedTicketUpdates?: CompletedTicketUpdates) => {
     if (roomName && user && nextTicket) {
-      handleCreatePredefinedTicket(nextTicket, true);
+      handleCreatePredefinedTicket(
+        nextTicket,
+        true,
+        false,
+        completedTicketUpdates,
+      );
     }
   }, [
     roomName,
