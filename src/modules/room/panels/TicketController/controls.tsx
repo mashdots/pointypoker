@@ -21,7 +21,7 @@ import { scaleEntrance, spinAnimation } from '@components/common/animations';
 import { useJira } from '@modules/integrations';
 import { MODAL_TYPES } from '@modules/modal';
 import { useTickets } from '@modules/room/hooks';
-import { TICKET_ACTIONS } from '@modules/room/hooks/ticket';
+import { CompletedTicketUpdates, TICKET_ACTIONS } from '@modules/room/hooks/ticket';
 import { calculateSuggestedPoints } from '@modules/room/utils';
 import { updateRoom } from '@services/firebase';
 import { wait } from '@utils';
@@ -234,14 +234,20 @@ const Controls = ({ triggerFocus, setSubtitle }: Props) => {
   const [successIndex, setSuccessIndex] = useState<number | null>(null);
   const [showAllButtons, setShowAllButtons] = useState(false);
   const openModal = useStore(({ setCurrentModal }) => () => setCurrentModal(MODAL_TYPES.PII));
+  const roomName = useStore(({ room }) => room?.name);
 
   const collapsedButtonCount = useMemo(() => isNarrow ? 2 : 3, [isNarrow]);
 
-  const handleAction = useCallback((actions: TICKET_ACTIONS[], index: number) => {
+  const handleAction = useCallback(async (actions: TICKET_ACTIONS[], index: number) => {
     const { suggestedPoints } = calculateSuggestedPoints(currentTicket);
-    const updateObj: RoomUpdateObject = {};
+    // Result of a POINT action, carried onto the ticket if a later action
+    // in the same click (e.g. NEXT) moves it to the completed list.
+    let completedTicketUpdates: CompletedTicketUpdates | undefined;
 
-    actions.forEach(async (action) => {
+    setShowAllButtons(false);
+
+    // Run actions in order: POINT must finish before NEXT replaces the current ticket.
+    for (const action of actions) {
       switch (action) {
         case TICKET_ACTIONS.SKIP:
           handleGoToNextTicket();
@@ -251,33 +257,52 @@ const Controls = ({ triggerFocus, setSubtitle }: Props) => {
           triggerFocus(currentTicket?.id ?? 'ticket');
           break;
 
-        case TICKET_ACTIONS.POINT:
-          if (isConfigured && currentTicket?.url) {
-            setLoadingIndex(index);
-            await wait(500);
-            try {
-              await writePointValue(
-                currentTicket?.id,
-                suggestedPoints as number,
-                currentTicket.estimationFieldId,
-              );
-              updateObj['currentTicket.suggestedPoints'] = suggestedPoints;
-              updateObj['currentTicket.wasPointed'] = true;
-            } catch (error) {
-              updateObj[ 'currentTicket.wasPointed' ] = false;
-            }
+        case TICKET_ACTIONS.POINT: {
+          if (!isConfigured || !currentTicket?.url || !roomName) {
+            break;
+          }
 
-            setLoadingIndex(null);
+          setLoadingIndex(index);
+          await wait(500);
+
+          let wasPointed = false;
+          try {
+            await writePointValue(
+              currentTicket.id,
+              suggestedPoints as number,
+              currentTicket.estimationFieldId,
+            );
+            wasPointed = true;
+          } catch (error) {
+            console.error(`Failed to write points to Jira for ${currentTicket.id}`, error);
+          }
+
+          completedTicketUpdates = wasPointed
+            ? {
+              suggestedPoints: suggestedPoints as number,
+              wasPointed,
+            }
+            : { wasPointed };
+
+          const updateObj: RoomUpdateObject = { 'currentTicket.wasPointed': wasPointed };
+          if (wasPointed) {
+            updateObj['currentTicket.suggestedPoints'] = suggestedPoints;
+          }
+
+          setLoadingIndex(null);
+          if (wasPointed) {
             setSuccessIndex(index);
             await wait(500);
-            updateRoom(currentTicket?.id, updateObj);
             setSuccessIndex(null);
           }
+
+          await updateRoom(roomName, updateObj);
           break;
+        }
 
         case TICKET_ACTIONS.NEXT:
           // Similar to skip, but is locked behind a condition that requires all votes to be cast
-          handleGoToNextTicket();
+          handleGoToNextTicket(completedTicketUpdates);
           break;
 
         case TICKET_ACTIONS.REPORT_PII:
@@ -288,9 +313,16 @@ const Controls = ({ triggerFocus, setSubtitle }: Props) => {
         default:
           break;
       }
-    });
-    setShowAllButtons(false);
-  }, [currentTicket, queue]);
+    }
+  }, [
+    currentTicket,
+    handleGoToNextTicket,
+    isConfigured,
+    openModal,
+    roomName,
+    triggerFocus,
+    writePointValue,
+  ]);
 
   const buildCaption = useCallback((actions: Array<TICKET_ACTIONS | EXTRA_ACTIONS>) => {
     let message = '';

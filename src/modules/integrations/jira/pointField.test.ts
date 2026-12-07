@@ -76,6 +76,49 @@ describe('resolveBoardPointField', () => {
     });
   });
 
+  // Rover's site: teams estimate in "Points" while Jira's built-in "Story point
+  // estimate" also exists. Picking "Story point estimate" silently sent points
+  // to the wrong field and let already-pointed issues back into imports.
+  it('refuses to guess when a plain "Points" field exists alongside "Story point estimate"', () => {
+    const points = {
+      id: 'customfield_10004',
+      name: 'Points',
+    };
+
+    const result = resolveBoardPointField({
+      config: {},
+      fields: [
+        points,
+        estimate,
+        summary,
+      ],
+      preferred: null,
+    });
+
+    expect(result).toEqual({
+      field: null,
+      source: 'unresolved',
+    });
+  });
+
+  it('honours a stored "Points" preference over detection', () => {
+    const points = {
+      id: 'customfield_10004',
+      name: 'Points',
+    };
+
+    const result = resolveBoardPointField({
+      config: {},
+      fields: [points, estimate],
+      preferred: points,
+    });
+
+    expect(result).toEqual({
+      field: points,
+      source: 'preference',
+    });
+  });
+
   it('ignores a stored preference that is not in the field list', () => {
     const result = resolveBoardPointField({
       config: {},

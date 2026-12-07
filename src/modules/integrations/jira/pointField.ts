@@ -9,7 +9,15 @@ import { JiraField } from './types';
  * finally give up so the UI can ask.
  */
 
-export const DETECTABLE_POINT_FIELD_NAMES = ['story points', 'story point estimate'];
+// Exact (case-insensitive) names only. "points" is included because sites that
+// estimate in a plain "Points" field usually also have Jira's built-in "Story
+// point estimate"; counting both makes the match ambiguous, so the user is asked
+// rather than having estimates silently read from and written to the wrong field.
+export const DETECTABLE_POINT_FIELD_NAMES = [
+  'points',
+  'story points',
+  'story point estimate',
+];
 
 type BoardConfigLike = {
   estimation?: { field?: { fieldId?: string } };
