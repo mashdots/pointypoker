@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useMemo,
   useState,
@@ -200,6 +201,17 @@ const QueueModal = () => {
     return isKanbanBoard(board?.type) ? 'Backlog' : 'Sprint';
   }, [selectedGroup, board]);
 
+  // Back to the picker. Detection and saved choices can be wrong (e.g. a site
+  // with both "Points" and "Story point estimate"), and without this a wrong
+  // saved choice could never be undone from the UI.
+  const handleChangePointField = useCallback(() => {
+    setPointField(null);
+    setPointFieldResolution({
+      field: null,
+      source: 'unresolved',
+    });
+  }, []);
+
   const selectionContent = useMemo(() => {
     if ((!isAnyBoardSelected) || showOverrideUI) {
       return (
@@ -224,6 +236,7 @@ const QueueModal = () => {
           setGroup={setSelectedGroup}
           pointField={pointField}
           pointFieldSource={pointFieldResolution?.source}
+          onChangePointField={pointFieldResolution?.source === 'config' ? undefined : handleChangePointField}
         />
       );
     }
@@ -247,6 +260,7 @@ const QueueModal = () => {
     defaultBoard,
     queue,
     board,
+    handleChangePointField,
   ]);
 
   useEffect(() => {

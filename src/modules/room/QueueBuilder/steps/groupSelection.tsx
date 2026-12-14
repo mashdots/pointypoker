@@ -38,6 +38,9 @@ type Props = {
   setGroup: (groupData: JiraIssueGroupWithIssues) => void;
   pointField: JiraField;
   pointFieldSource?: PointFieldResolution['source'];
+  // Re-opens the point field picker. Omitted when the board's own estimation
+  // setting supplied the field, since that always wins.
+  onChangePointField?: () => void;
 };
 
 type IssuesByGroup = GroupedIssues<JiraIssueSearchPayload>;
@@ -145,6 +148,17 @@ const GroupOption = styled.div<GroupOptionProps>`
     border 0.25s ease-out;
 `;
 
+const ChangeFieldButton = styled.button`
+  background: none;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  margin-left: 0.25rem;
+  padding: 0;
+  text-decoration: underline;
+`;
+
 const HelperText = styled.p`
   ${({ theme }: ThemedProps) => css`
     color: ${ theme.greyscale.accent11 };
@@ -214,6 +228,7 @@ const GroupSelection = ({
   setGroup,
   pointField,
   pointFieldSource,
+  onChangePointField,
 }: Props) => {
   const boardId = board?.id;
   const boardType = board?.type;
@@ -443,10 +458,20 @@ const GroupSelection = ({
       <HelperText>
         Unpointed means an empty <strong>{pointField.name}</strong>
         {sourceLabel ? ` (${sourceLabel})` : ''}
+        {onChangePointField && (
+          <ChangeFieldButton
+            data-testid="change-point-field"
+            onClick={onChangePointField}
+            type="button"
+          >
+            change
+          </ChangeFieldButton>
+        )}
       </HelperText>
     );
   }, [
     groupData,
+    onChangePointField,
     pointField,
     pointFieldSource,
   ]);
